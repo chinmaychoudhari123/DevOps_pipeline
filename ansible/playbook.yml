@@ -1,0 +1,136 @@
+---
+- name: Configure Jenkins EC2
+  hosts: jenkins
+  become: true
+  vars:
+    aws_region: ap-south-1
+    eks_cluster_name: devops-demo-eks
+
+  tasks:
+    - name: Remove any stale Jenkins repo config before adding fresh one
+      file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/apt/sources.list.d/jenkins.sources
+        - /etc/apt/sources.list.d/jenkins.list
+        - /etc/apt/keyrings/jenkins.asc
+        - /usr/share/keyrings/jenkins-keyring.asc
+        - /usr/share/keyrings/jenkins-keyring.gpg
+
+    - name: Update apt cache and upgrade packages
+      apt:
+        update_cache: true
+        upgrade: dist
+
+    - name: Install prerequisite packages
+      apt:
+        name:
+          - fontconfig
+          - openjdk-21-jre  
+          - gnupg
+          - curl
+          - unzip
+        state: present
+        
+    - name: Install acl (required for become_user privilege escalation)
+      apt:
+        name: acl
+        state: present
+
+    - name: Ensure /etc/apt/keyrings directory exists
+      file:
+        path: /etc/apt/keyrings
+        state: directory
+        mode: "0755"
+
+    - name: Download current Jenkins GPG key (2026)
+      get_url:
+        url: https://pkg.jenkins.io/debian-stable/jenkins.io-2026.key
+        dest: /etc/apt/keyrings/jenkins-keyring.asc
+        mode: "0644"
+        force: true
+
+    - name: Write Jenkins apt source list
+      copy:
+        dest: /etc/apt/sources.list.d/jenkins.list
+        content: "deb [signed-by=/etc/apt/keyrings/jenkins-keyring.asc] https://pkg.jenkins.io/debian-stable binary/\n"
+        mode: "0644"
+
+    - name: Update apt cache (after adding Jenkins repo)
+      apt:
+        update_cache: true
+
+    - name: Install Jenkins
+      apt:
+        name: jenkins
+        state: present
+
+    - name: Install Docker
+      apt:
+        name: docker.io
+        state: present
+
+    - name: Add jenkins user to docker group
+      user:
+        name: jenkins
+        groups: docker
+        append: true
+
+    - name: Install AWS CLI v2 (download)
+      get_url:
+        url: https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip
+        dest: /tmp/awscliv2.zip
+
+    - name: Unzip AWS CLI installer
+      unarchive:
+        src: /tmp/awscliv2.zip
+        dest: /tmp
+        remote_src: true
+
+    - name: Run AWS CLI installer
+      command: /tmp/aws/install
+      args:
+        creates: /usr/local/bin/aws
+
+    - name: Install kubectl
+      get_url:
+        url: "https://s3.us-west-2.amazonaws.com/amazon-eks/1.30.0/2024-05-12/bin/linux/amd64/kubectl"
+        dest: /usr/local/bin/kubectl
+        mode: "0755"
+
+    - name: Install Helm
+      shell: |
+        curl -fsSL -o /tmp/get_helm.sh https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3
+        chmod 700 /tmp/get_helm.sh
+        /tmp/get_helm.sh
+      args:
+        creates: /usr/local/bin/helm
+
+    - name: Ensure .kube directory exists for jenkins user
+      file:
+        path: /var/lib/jenkins/.kube
+        state: directory
+        owner: jenkins
+        group: jenkins
+        mode: "0755"
+
+    - name: Update kubeconfig as jenkins user
+      become_user: jenkins
+      command: >
+        aws eks update-kubeconfig
+        --region {{ aws_region }}
+        --name {{ eks_cluster_name }}
+      environment:
+        HOME: /var/lib/jenkins
+
+    - name: Start and enable Jenkins service
+      systemd:
+        name: jenkins
+        state: started
+        enabled: true
+
+    - name: Restart Jenkins so the docker group membership takes effect
+      systemd:
+        name: jenkins
+        state: restarted
