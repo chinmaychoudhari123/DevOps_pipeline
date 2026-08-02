@@ -1,0 +1,7 @@
+cat > .dockerignore << 'EOF'
+.DS_Store
+venv/
+__pycache__/
+*.pyc
+.git/
+EOF
