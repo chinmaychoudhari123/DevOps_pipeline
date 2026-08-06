@@ -1,3 +1,6 @@
 .DS_Store
 venv/
 /terraform/.terraform
+terraform/*.tfstate
+terraform/*.tfstate.backup
+terraform/.terraform.tfstate.lock.info
