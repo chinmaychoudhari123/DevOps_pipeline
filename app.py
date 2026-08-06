@@ -9,7 +9,7 @@ metrics = PrometheusMetrics(app)   # auto-exposes /metrics for Prometheus
 def home():
     return jsonify(message="Hello from the DevOps demo app!", hostname=socket.gethostname())
 
-@app.route("/healthy")
+@app.route("/healthy1")
 def health():
     return jsonify(status="healthy"), 200
 
