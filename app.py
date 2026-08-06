@@ -16,7 +16,7 @@ def health():
 @app.route("/api/tasks")
 def tasks():
     return jsonify(tasks=[
-        {"id": 1, "title": "Set up CI/CD pipeline test", "done": True},
+        {"id": 1, "title": "Set up CI/CD pipeline", "done": True},
         {"id": 2, "title": "Deploy to EKS", "done": False},
     ])
 
