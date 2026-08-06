@@ -20,13 +20,13 @@ module "eks" {
   }
 
   cluster_addons = {
-    coredns = {}
-    kube-proxy = {}
-    vpc-cni = {}
+    coredns        = {}
+    kube-proxy     = {}
+    vpc-cni        = {}
     metrics-server = {}
   }
-  
-   access_entries = {
+
+  access_entries = {
     jenkins = {
       principal_arn = aws_iam_role.jenkins.arn
       policy_associations = {
@@ -37,4 +37,16 @@ module "eks" {
       }
     }
   }
+}
+
+# Allow the Jenkins EC2 instance to reach the EKS control plane API on port 443.
+# Without this, `kubectl apply` / `aws eks update-kubeconfig` calls from the
+# Jenkins pipeline time out trying to reach the private control plane endpoint.
+resource "aws_security_group_rule" "cluster_allow_jenkins" {
+  type                     = "ingress"
+  from_port                = 443
+  to_port                  = 443
+  protocol                 = "tcp"
+  security_group_id        = module.eks.cluster_security_group_id
+  source_security_group_id = aws_security_group.jenkins.id
 }
